@@ -444,7 +444,7 @@ export function HeroSection({ performance, theme, ready, onNavigate }: HeroSecti
                     Koilada Ganesh
                   </span>
                   <span className="rounded-full bg-[#F8DF7B] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#171717]">
-                    AI / ML Engineer
+                    AI &amp; ML Enthusiast
                   </span>
                 </div>
               </TiltCard>

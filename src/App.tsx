@@ -16,6 +16,7 @@ import { ContactSection } from './components/sections/ContactSection';
 import { Footer } from './components/sections/Footer';
 import { usePerformanceMode } from './hooks/usePerformanceMode';
 import { useTheme } from './hooks/useTheme';
+import { useAnimatedFavicon } from './hooks/useAnimatedFavicon';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -23,6 +24,8 @@ export function App() {
   const performance = usePerformanceMode();
   const { theme, setTheme } = useTheme();
   const [preloaderDone, setPreloaderDone] = useState(performance.prefersReducedMotion);
+
+  useAnimatedFavicon(!preloaderDone, performance.prefersReducedMotion);
   const [bubbleState, setBubbleState] = useState<BubbleTransitionState>({
     phase: 'idle',
     label: '',
