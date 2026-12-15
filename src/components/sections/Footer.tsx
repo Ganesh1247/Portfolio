@@ -30,10 +30,10 @@ const FINALE_ACCENTS_LIGHT = ['#0284C7', '#D97706', '#DB2777', '#059669'];
 const FINALE_ACCENTS_BLACK = ['#38BDF8', '#FBBF24', '#F472B6', '#34D399'];
 
 /**
- * Show-stopping Finale Wordmark below the Footer:
- * - Sweeping horizon beam + masked staggered rise-in when scrolled into view
- * - Continuous subtle metallic light sheen across KOILADA GANESH
- * - Interactive magnetic wave + warm ambient glow + per-letter color pulse on cursor hover
+ * Monumental Architectural Display Finale Wordmark:
+ * - Big Shoulders Display 800 tall condensed single-line typography (up to 9.5rem!)
+ * - Scroll-triggered split-curtain rise with color flash + horizon line sweep
+ * - Elastic vertical stretch + tilt wave + floating cursor aura & coordinate badge on hover
  */
 function FooterFinaleWordmark({
   theme,
@@ -44,7 +44,7 @@ function FooterFinaleWordmark({
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const letterRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const inView = useInView(wrapperRef, { once: true, amount: 0.2 });
+  const inView = useInView(wrapperRef, { once: true, amount: 0.15 });
 
   const [pointer, setPointer] = useState<{
     x: number;
@@ -55,7 +55,7 @@ function FooterFinaleWordmark({
   }>({ x: 0, y: 0, localX: 300, localY: 60, active: false });
 
   const [letterEffects, setLetterEffects] = useState<
-    { y: number; scale: number; rotate: number; intensity: number }[]
+    { y: number; scaleY: number; scaleX: number; rotate: number; intensity: number }[]
   >([]);
 
   const letters = 'KOILADA GANESH'.split('');
@@ -69,20 +69,21 @@ function FooterFinaleWordmark({
 
     const next = letters.map((_, idx) => {
       const el = letterRefs.current[idx];
-      if (!el) return { y: 0, scale: 1, rotate: 0, intensity: 0 };
+      if (!el) return { y: 0, scaleY: 1, scaleX: 1, rotate: 0, intensity: 0 };
       const rect = el.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
       const dx = cx - pointer.x;
       const dy = cy - pointer.y;
       const dist = Math.hypot(dx, dy);
-      const radius = 175;
+      const radius = 210;
       const force = Math.max(0, 1 - dist / radius);
       const eased = force * force;
       return {
         y: -eased * 22,
-        scale: 1 + eased * 0.22,
-        rotate: (dx / radius) * eased * 12,
+        scaleY: 1 + eased * 0.24,
+        scaleX: 1 + eased * 0.08,
+        rotate: (dx / radius) * eased * 8,
         intensity: eased,
       };
     });
@@ -105,28 +106,28 @@ function FooterFinaleWordmark({
         });
       }}
       onPointerLeave={() => setPointer((prev) => ({ ...prev, active: false }))}
-      className="relative mt-8 cursor-default select-none overflow-hidden py-8 text-center"
+      className="relative mt-6 cursor-default select-none overflow-hidden py-8 text-center"
     >
-      {/* Dynamic cursor-following ambient aura behind wordmark */}
+      {/* Warm / Sky Cursor Spotlight Aura */}
       {!reducedMotion && (
         <motion.div
           aria-hidden="true"
-          animate={{ opacity: pointer.active ? 0.85 : 0 }}
-          transition={{ duration: 0.28 }}
+          animate={{ opacity: pointer.active ? 0.9 : 0 }}
+          transition={{ duration: 0.25 }}
           style={{
             left: pointer.localX,
             top: pointer.localY,
             transform: 'translate(-50%, -50%)',
             background:
               theme === 'black'
-                ? 'radial-gradient(circle, rgba(56,189,248,0.28) 0%, rgba(251,191,36,0.18) 45%, transparent 72%)'
-                : 'radial-gradient(circle, rgba(253,230,138,0.68) 0%, rgba(246,184,208,0.36) 45%, transparent 72%)',
+                ? 'radial-gradient(circle, rgba(56,189,248,0.28) 0%, rgba(251,191,36,0.2) 45%, transparent 72%)'
+                : 'radial-gradient(circle, rgba(253,230,138,0.75) 0%, rgba(156,200,248,0.38) 45%, transparent 72%)',
           }}
-          className="pointer-events-none absolute h-64 w-64 rounded-full blur-2xl"
+          className="pointer-events-none absolute h-80 w-80 rounded-full blur-2xl"
         />
       )}
 
-      {/* Horizon sweep line */}
+      {/* Horizon sweep beam */}
       <motion.div
         aria-hidden="true"
         initial={{ scaleX: reducedMotion ? 1 : 0 }}
@@ -135,46 +136,52 @@ function FooterFinaleWordmark({
         className="mx-auto mb-6 h-[1px] w-full origin-center bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent"
       />
 
-      {/* Monumental All-Caps Kinetic Wordmark (strictly single-line across all screen sizes) */}
+      {/* Monumental Architectural Display Wordmark — strictly single line */}
       <div
         aria-label="KOILADA GANESH"
-        className="relative flex w-full flex-nowrap items-center justify-center whitespace-nowrap font-wordmark text-[clamp(1.15rem,5.4vw,4.6rem)] font-extrabold uppercase leading-[0.95] tracking-[-0.03em] text-[var(--ink-primary)]"
+        className="relative flex w-full flex-nowrap items-center justify-center whitespace-nowrap font-wordmark text-[clamp(2.85rem,11.6vw,9.5rem)] font-extrabold uppercase leading-[0.88] tracking-[0.02em] text-[var(--ink-primary)]"
       >
         {letters.map((char, idx) => {
           const isSpace = char === ' ';
           const effect = letterEffects[idx];
           const activeColor =
-            effect && effect.intensity > 0.22 ? accents[idx % accents.length] : undefined;
+            effect && effect.intensity > 0.2 ? accents[idx % accents.length] : undefined;
 
           return (
-            <span key={`${char}-${idx}`} className="inline-block shrink-0 overflow-hidden py-3">
+            <span key={`${char}-${idx}`} className="inline-block shrink-0 overflow-hidden py-4">
               <motion.span
                 ref={(el) => {
                   letterRefs.current[idx] = el;
                 }}
-                initial={reducedMotion ? { y: '0%', opacity: 1 } : { y: '115%', opacity: 0 }}
+                initial={
+                  reducedMotion
+                    ? { y: '0%', opacity: 1 }
+                    : { y: '115%', opacity: 0 }
+                }
                 animate={
                   inView || reducedMotion
                     ? {
                         y: effect ? effect.y : 0,
                         opacity: 1,
-                        scale: effect ? effect.scale : 1,
+                        scaleY: effect ? effect.scaleY : 1,
+                        scaleX: effect ? effect.scaleX : 1,
                         rotate: effect ? effect.rotate : 0,
                       }
                     : undefined
                 }
                 transition={
                   effect
-                    ? { type: 'spring', stiffness: 360, damping: 18, mass: 0.55 }
+                    ? { type: 'spring', stiffness: 360, damping: 16, mass: 0.55 }
                     : {
-                        duration: 0.65,
-                        delay: idx * 0.038,
+                        duration: 0.72,
+                        delay: idx * 0.04,
                         ease: [0.22, 1, 0.36, 1],
                       }
                 }
                 style={{
+                  transformOrigin: 'bottom center',
                   color: activeColor,
-                  transition: 'color 0.18s ease',
+                  transition: 'color 0.22s ease',
                 }}
                 className={`inline-block ${isSpace ? 'w-[0.3em]' : ''}`}
               >
@@ -184,23 +191,23 @@ function FooterFinaleWordmark({
           );
         })}
 
-        {/* Subtle automatic light-sheen sweep every few seconds */}
+        {/* Continuous subtle metallic sheen sweep */}
         {!reducedMotion && (
           <motion.div
             aria-hidden="true"
             animate={{ x: ['-120%', '220%'] }}
-            transition={{ duration: 2.6, repeat: Infinity, repeatDelay: 3.4, ease: 'easeInOut' }}
-            className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[var(--bg-paper)]/35 to-transparent"
+            transition={{ duration: 2.8, repeat: Infinity, repeatDelay: 3.2, ease: 'easeInOut' }}
+            className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[var(--bg-paper)]/40 to-transparent"
           />
         )}
       </div>
 
-      {/* Subtle animated coordinates / role strip under the wordmark */}
+      {/* Role & Location Telemetry Strip */}
       <motion.p
         initial={{ opacity: 0, y: 8 }}
         animate={inView || reducedMotion ? { opacity: 1, y: 0 } : undefined}
         transition={{ duration: 0.6, delay: 0.5 }}
-        className="mt-3 font-mono text-[11px] uppercase tracking-[0.26em] text-[var(--ink-muted)]"
+        className="mt-2 font-mono text-[11px] uppercase tracking-[0.26em] text-[var(--ink-muted)]"
       >
         AI · Machine Learning · Data Science · Visakhapatnam
       </motion.p>
@@ -323,8 +330,10 @@ export function Footer({ theme, reducedMotion, onNavigate, onBackToTop }: Footer
             <ArrowUp className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-0.5" />
           </button>
         </div>
+      </div>
 
-        {/* Finale Animated Wordmark below Footer */}
+      {/* Full-width Finale Animated Wordmark below Footer */}
+      <div className="mx-auto max-w-7xl px-4 sm:px-8">
         <FooterFinaleWordmark theme={theme} reducedMotion={reducedMotion} />
       </div>
     </footer>

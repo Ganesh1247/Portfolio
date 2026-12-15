@@ -101,50 +101,7 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
     const { web3formsAccessKey, formspreeEndpoint, siteUrl } = portfolioData.contactForm;
 
     try {
-      // 1. Web3Forms (if configured)
-      if (web3formsAccessKey) {
-        const res = await fetch('https://api.web3forms.com/submit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            access_key: web3formsAccessKey,
-            name: trimmedName,
-            email: trimmedEmail,
-            message: trimmedMessage,
-            subject: `Portfolio Inquiry from ${trimmedName}`,
-            from_name: trimmedName,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as { success?: boolean };
-        if (!res.ok || !data.success) throw new Error('Web3Forms failed');
-        setStatus('success');
-        setName('');
-        setEmail('');
-        setMessage('');
-        return;
-      }
-
-      // 2. Formspree (if configured)
-      if (formspreeEndpoint) {
-        const res = await fetch(formspreeEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            name: trimmedName,
-            email: trimmedEmail,
-            message: trimmedMessage,
-            _replyto: trimmedEmail,
-          }),
-        });
-        if (!res.ok) throw new Error('Formspree failed');
-        setStatus('success');
-        setName('');
-        setEmail('');
-        setMessage('');
-        return;
-      }
-
-      // 3. Vercel Serverless /api/contact (if RESEND_API_KEY env var is configured on Vercel)
+      // 1. Vercel Serverless /api/contact (Resend API — live and verified on Vercel)
       const apiRes = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -167,7 +124,50 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
         return;
       }
 
-      // 4. FormSubmit direct AJAX endpoint referencing the deployed siteUrl (never localhost)
+      // 2. Web3Forms (fallback if /api/contact is unavailable, e.g. static preview)
+      if (web3formsAccessKey) {
+        const res = await fetch('https://api.web3forms.com/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            access_key: web3formsAccessKey,
+            name: trimmedName,
+            email: trimmedEmail,
+            message: trimmedMessage,
+            subject: `Portfolio Inquiry from ${trimmedName}`,
+            from_name: trimmedName,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { success?: boolean };
+        if (!res.ok || !data.success) throw new Error('Web3Forms failed');
+        setStatus('success');
+        setName('');
+        setEmail('');
+        setMessage('');
+        return;
+      }
+
+      // 3. Formspree (optional fallback)
+      if (formspreeEndpoint) {
+        const res = await fetch(formspreeEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            name: trimmedName,
+            email: trimmedEmail,
+            message: trimmedMessage,
+            _replyto: trimmedEmail,
+          }),
+        });
+        if (!res.ok) throw new Error('Formspree failed');
+        setStatus('success');
+        setName('');
+        setEmail('');
+        setMessage('');
+        return;
+      }
+
+      // 4. FormSubmit direct AJAX endpoint referencing deployed siteUrl
       const fsRes = await fetch(`https://formsubmit.co/ajax/${portfolioData.person.email}`, {
         method: 'POST',
         headers: {
