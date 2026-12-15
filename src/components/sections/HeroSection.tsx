@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { memo, useEffect, useRef, useState } from 'react';
+import { animate, motion, useMotionValue, useTransform } from 'framer-motion';
 import { ArrowDown, ArrowUpRight, Download, Mail } from 'lucide-react';
 import { portfolioData } from '../../data/portfolio';
 import type { PerformanceProfile } from '../../hooks/usePerformanceMode';
 import type { PortfolioTheme } from '../../hooks/useTheme';
 import { MagneticButton } from '../ui/MagneticButton';
-import { TiltCard } from '../ui/TiltCard';
 
 interface StickerTagProps {
   label: string;
@@ -15,7 +14,13 @@ interface StickerTagProps {
   delay?: number;
 }
 
-function PinnedSticker({ label, bgColor, rotateClass, positionClass, delay = 0 }: StickerTagProps) {
+const PinnedSticker = memo(function PinnedSticker({
+  label,
+  bgColor,
+  rotateClass,
+  positionClass,
+  delay = 0,
+}: StickerTagProps) {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9, y: 10 }}
@@ -32,9 +37,9 @@ function PinnedSticker({ label, bgColor, rotateClass, positionClass, delay = 0 }
       />
     </motion.div>
   );
-}
+});
 
-function MinimalDoodleMascot({ theme }: { theme: PortfolioTheme }) {
+const MinimalDoodleMascot = memo(function MinimalDoodleMascot({ theme }: { theme: PortfolioTheme }) {
   const stroke = theme === 'black' ? '#F5F5F3' : '#171717';
   const eyeFill = theme === 'black' ? '#141417' : '#FFFFFF';
   return (
@@ -68,12 +73,12 @@ function MinimalDoodleMascot({ theme }: { theme: PortfolioTheme }) {
       <ellipse cx="52" cy="75" rx="4.5" ry="2.6" fill="#F472B6" stroke={stroke} strokeWidth="1.4" />
     </motion.svg>
   );
-}
+});
 
 const LETTER_ACCENTS_LIGHT = ['#0284C7', '#D97706', '#DB2777', '#059669'];
 const LETTER_ACCENTS_BLACK = ['#60A5FA', '#FBBF24', '#F472B6', '#34D399'];
 
-function KineticInteractiveName({
+const KineticInteractiveName = memo(function KineticInteractiveName({
   ready,
   reducedMotion,
   theme,
@@ -191,7 +196,242 @@ function KineticInteractiveName({
       </h1>
     </div>
   );
-}
+});
+
+const LANYARD_REST_LENGTH = 88;
+
+/**
+ * Physically-anchored Hanging ID Card:
+ * - Drops realistically from top of the viewport using spring physics (never unmounts/flickers)
+ * - Keeps the top pin constant while user drags the card in any direction
+ * - Releases with underdamped pendulum swing physics back to rest
+ */
+const HangingIdCard = memo(function HangingIdCard({
+  ready,
+  reducedMotion,
+  theme,
+}: {
+  ready: boolean;
+  reducedMotion: boolean;
+  theme: PortfolioTheme;
+}) {
+  const cardX = useMotionValue(reducedMotion ? 0 : -65);
+  const cardY = useMotionValue(reducedMotion ? 0 : -560);
+  const [dragging, setDragging] = useState(false);
+  const hasDroppedRef = useRef(false);
+  const dragOriginRef = useRef<{
+    pointerX: number;
+    pointerY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+
+  // Dynamic lanyard length & angle anchored fixedly to the top pin at (0, -88)
+  const strapHeight = useTransform([cardX, cardY], ([x, y]) => {
+    const cx = Number(x);
+    const cy = Number(y);
+    return Math.max(28, Math.hypot(cx, LANYARD_REST_LENGTH + cy));
+  });
+
+  const strapAngle = useTransform([cardX, cardY], ([x, y]) => {
+    const cx = Number(x);
+    const cy = Number(y);
+    return -Math.atan2(cx, Math.max(36, LANYARD_REST_LENGTH + cy)) * (180 / Math.PI);
+  });
+
+  const cardRotate = useTransform([cardX, cardY], ([x, y]) => {
+    const cx = Number(x);
+    const cy = Number(y);
+    const swing = -Math.atan2(cx, Math.max(36, LANYARD_REST_LENGTH + cy)) * (180 / Math.PI);
+    return 3.5 + swing * 0.72;
+  });
+
+  // Realistic gravity drop + pendulum settle when Hero becomes ready (runs strictly once)
+  useEffect(() => {
+    if (!ready || hasDroppedRef.current) return;
+    hasDroppedRef.current = true;
+
+    if (reducedMotion) {
+      cardX.set(0);
+      cardY.set(0);
+      return;
+    }
+
+    const animY = animate(cardY, 0, {
+      type: 'spring',
+      stiffness: 95,
+      damping: 10,
+      mass: 1.55,
+      velocity: 620,
+    });
+
+    const animX = animate(cardX, 0, {
+      type: 'spring',
+      stiffness: 75,
+      damping: 5.5,
+      mass: 1.35,
+      velocity: 180,
+    });
+
+    return () => {
+      animY.stop();
+      animX.stop();
+    };
+  }, [ready, reducedMotion, cardX, cardY]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (reducedMotion) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+    dragOriginRef.current = {
+      pointerX: e.clientX,
+      pointerY: e.clientY,
+      startX: cardX.get(),
+      startY: cardY.get(),
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragOriginRef.current || reducedMotion) return;
+    const dx = e.clientX - dragOriginRef.current.pointerX;
+    const dy = e.clientY - dragOriginRef.current.pointerY;
+    if (Math.hypot(dx, dy) > 4) {
+      dragOriginRef.current.moved = true;
+    }
+
+    // Clamp drag range so the tethered badge remains comfortably in frame
+    const nextX = Math.max(-170, Math.min(170, dragOriginRef.current.startX + dx));
+    const nextY = Math.max(-42, Math.min(135, dragOriginRef.current.startY + dy));
+    cardX.set(nextX);
+    cardY.set(nextY);
+  };
+
+  const handlePointerUp = () => {
+    if (!dragOriginRef.current) return;
+    const wasTap = !dragOriginRef.current.moved;
+    dragOriginRef.current = null;
+    setDragging(false);
+
+    if (reducedMotion) return;
+
+    if (wasTap) {
+      // Quick click gives a playful pendulum nudge
+      cardX.set(38);
+      cardY.set(14);
+    }
+
+    animate(cardX, 0, {
+      type: 'spring',
+      stiffness: 155,
+      damping: 6.5,
+      mass: 1.25,
+    });
+    animate(cardY, 0, {
+      type: 'spring',
+      stiffness: 185,
+      damping: 11,
+      mass: 1.15,
+    });
+  };
+
+  return (
+    <div className="relative mx-auto w-full max-w-[330px] pt-16 lg:col-span-5 lg:max-w-[360px] lg:pt-10">
+      {/* DYNAMIC STRETCHING YELLOW LANYARD STRAP PIVOTED AT CONSTANT TOP */}
+      <motion.div
+        aria-hidden="true"
+        style={{
+          height: strapHeight,
+          rotate: strapAngle,
+          transformOrigin: 'top center',
+          willChange: 'transform, height',
+        }}
+        className="pointer-events-none absolute left-1/2 top-[-18px] z-20 flex -translate-x-1/2 flex-col items-center lg:top-[-42px]"
+      >
+        <div className="relative flex h-full w-8 flex-col items-center justify-end rounded-t-sm border-x border-black/15 bg-gradient-to-b from-[#F8DF7B] via-[#F6BE5C] to-[#EAB308] pb-2 shadow-sm">
+          <span className="h-full w-[1px] border-l border-dashed border-[#171717]/25" />
+          <span className="absolute bottom-3 font-mono text-[7px] font-bold uppercase tracking-widest text-[#171717]/80">
+            ID
+          </span>
+        </div>
+        {/* Metal swivel clasp */}
+        <div className="-mt-0.5 h-3 w-5 rounded-sm border border-[#171717]/40 bg-gradient-to-b from-[#E4E4E7] to-[#A1A1AA] shadow-sm" />
+      </motion.div>
+
+      {/* DRAGGABLE ID CARD BODY (GPU-locked to prevent post-landing flicker) */}
+      <motion.div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        style={{
+          x: cardX,
+          y: cardY,
+          rotate: cardRotate,
+          transformOrigin: 'top center',
+          willChange: 'transform',
+          backfaceVisibility: 'hidden',
+          WebkitBackfaceVisibility: 'hidden',
+          opacity: ready || reducedMotion ? 1 : 0,
+        }}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && !reducedMotion) {
+            e.preventDefault();
+            cardX.set(38);
+            animate(cardX, 0, { type: 'spring', stiffness: 155, damping: 6.5, mass: 1.25 });
+          }
+        }}
+        aria-label="Koilada Ganesh hanging ID card — drag or click to swing"
+        className={`relative z-30 touch-none select-none rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 pb-5 pt-6 shadow-[0_28px_50px_-22px_rgba(0,0,0,0.35)] ${
+          dragging ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+      >
+        {/* ID Card Punched Slot */}
+        <div
+          className="mx-auto mb-3 h-2 w-12 rounded-full border border-[var(--border-strong)] bg-[var(--bg-paper)] shadow-inner"
+          aria-hidden="true"
+        />
+
+        <div
+          className="relative aspect-[4/4.2] w-full overflow-hidden rounded-xl"
+          style={{
+            background:
+              theme === 'black'
+                ? 'radial-gradient(circle at 78% 18%, #E7C39B 0%, #CFA37B 45%, #8D6A52 100%)'
+                : 'radial-gradient(circle at 78% 18%, #FFF4D6 0%, #F8DFBE 48%, #E5C2A4 100%)',
+          }}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-10 -top-10 h-72 w-48 rotate-[26deg] bg-gradient-to-b from-white/35 via-amber-200/20 to-transparent blur-[2px]"
+          />
+          <img
+            src={portfolioData.person.avatarUrl || '/images/ganesh-portrait.jpg'}
+            alt={`${portfolioData.person.name} portrait`}
+            draggable={false}
+            className="relative z-10 h-full w-full object-cover object-[50%_44%] mix-blend-multiply"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 shadow-[inset_0_0_42px_rgba(23,16,12,0.18)]"
+          />
+        </div>
+
+        <div className="mt-4 flex items-center justify-between px-1">
+          <span className="font-mono text-xs font-semibold text-[var(--ink-primary)]">
+            Koilada Ganesh
+          </span>
+          <span className="rounded-full bg-[#F8DF7B] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#171717]">
+            AI &amp; ML Enthusiast
+          </span>
+        </div>
+      </motion.div>
+    </div>
+  );
+});
 
 interface HeroSectionProps {
   performance: PerformanceProfile;
@@ -205,7 +445,6 @@ export function HeroSection({ performance, theme, ready, onNavigate }: HeroSecti
   const [roleIdx, setRoleIdx] = useState(0);
   const [typedText, setTypedText] = useState(roles[0]);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [swingCount, setSwingCount] = useState(0);
 
   useEffect(() => {
     if (performance.prefersReducedMotion) {
@@ -236,16 +475,10 @@ export function HeroSection({ performance, theme, ready, onNavigate }: HeroSecti
     return () => window.clearTimeout(timer);
   }, [typedText, isDeleting, roleIdx, roles, performance.prefersReducedMotion]);
 
-  const handleCardSwing = () => {
-    if (!performance.prefersReducedMotion) {
-      setSwingCount((c) => c + 1);
-    }
-  };
-
   return (
     <section
       id="hero"
-      className="relative flex min-h-screen items-center overflow-hidden pb-20 pt-28"
+      className="relative flex min-h-screen items-center overflow-x-clip pb-20 pt-28"
     >
       <div className="relative z-10 mx-auto w-full max-w-6xl px-5 sm:px-8">
         <PinnedSticker
@@ -271,7 +504,6 @@ export function HeroSection({ performance, theme, ready, onNavigate }: HeroSecti
         />
 
         <div className="grid items-center gap-14 lg:grid-cols-12">
-          {/* Left Column: Doodle, Kinetic Proximity-Wave Name, Role, Tagline, CTAs */}
           <div className="lg:col-span-7">
             <MinimalDoodleMascot theme={theme} />
 
@@ -344,112 +576,11 @@ export function HeroSection({ performance, theme, ready, onNavigate }: HeroSecti
             </motion.div>
           </div>
 
-          {/* Right Column: Hanging ID Badge Card with Yellow Lanyard Tag (exact same position) */}
-          <motion.div
-            initial={{ opacity: 0, rotate: 6, y: 20 }}
-            animate={ready ? { opacity: 1, rotate: 3.5, y: 0 } : {}}
-            transition={{ duration: 0.75, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            className="relative mx-auto w-full max-w-[330px] lg:col-span-5 lg:max-w-[360px]"
-          >
-            {/* Interactive Swing Pivot Wrapper (pivoted at lanyard top) */}
-            <motion.div
-              key={swingCount}
-              onClick={handleCardSwing}
-              initial={
-                swingCount > 0
-                  ? { rotate: 0, y: 0 }
-                  : false
-              }
-              animate={
-                swingCount > 0
-                  ? {
-                      rotate: [0, -10, 8, -5, 3, -1.5, 0],
-                      y: [0, 10, -3, 3, -1, 0],
-                    }
-                  : { rotate: 0, y: 0 }
-              }
-              transition={{ duration: 1.15, ease: [0.22, 1, 0.36, 1] }}
-              style={{ transformOrigin: '50% -64px' }}
-              className="relative cursor-pointer select-none"
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleCardSwing();
-                }
-              }}
-              aria-label="Koilada Ganesh hanging ID card — click to swing"
-            >
-              {/* Yellow Lanyard Strap + Metal Clasp matching landing page yellow (#F8DF7B / #F6BE5C) */}
-              <motion.div
-                aria-hidden="true"
-                animate={
-                  swingCount > 0
-                    ? { scaleY: [1, 1.14, 0.96, 1.03, 1], rotate: [0, 4, -3, 1.5, 0] }
-                    : { scaleY: 1, rotate: 0 }
-                }
-                transition={{ duration: 0.85, ease: 'easeOut' }}
-                style={{ transformOrigin: 'top center' }}
-                className="pointer-events-none absolute -top-20 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center"
-              >
-                {/* Yellow lanyard ribbon tag */}
-                <div className="relative flex h-16 w-8 flex-col items-center justify-end rounded-t-sm border-x border-black/15 bg-gradient-to-b from-[#F8DF7B] via-[#F6BE5C] to-[#EAB308] pb-1.5 shadow-sm">
-                  <span className="h-full w-[1px] border-l border-dashed border-[#171717]/25" />
-                  <span className="absolute bottom-2 font-mono text-[7px] font-bold uppercase tracking-widest text-[#171717]/80">
-                    ID
-                  </span>
-                </div>
-                {/* Metal swivel clasp */}
-                <div className="h-3 w-5 rounded-sm border border-[#171717]/40 bg-gradient-to-b from-[#E4E4E7] to-[#A1A1AA] shadow-sm" />
-                <div className="-mt-0.5 h-3.5 w-3 rounded-full border-2 border-[#71717A] bg-transparent" />
-              </motion.div>
-
-              <TiltCard
-                disabled={performance.prefersReducedMotion}
-                className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 pb-5 pt-6 shadow-[0_28px_50px_-22px_rgba(0,0,0,0.35)]"
-              >
-                {/* ID Card Punched Slot */}
-                <div
-                  className="mx-auto mb-3 h-2 w-12 rounded-full border border-[var(--border-strong)] bg-[var(--bg-paper)] shadow-inner"
-                  aria-hidden="true"
-                />
-
-                <div
-                  className="relative aspect-[4/4.2] w-full overflow-hidden rounded-xl"
-                  style={{
-                    background:
-                      theme === 'black'
-                        ? 'radial-gradient(circle at 78% 18%, #E7C39B 0%, #CFA37B 45%, #8D6A52 100%)'
-                        : 'radial-gradient(circle at 78% 18%, #FFF4D6 0%, #F8DFBE 48%, #E5C2A4 100%)',
-                  }}
-                >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -right-10 -top-10 h-72 w-48 rotate-[26deg] bg-gradient-to-b from-white/35 via-amber-200/20 to-transparent blur-[2px]"
-                  />
-                  <img
-                    src={portfolioData.person.avatarUrl || '/images/ganesh-portrait.jpg'}
-                    alt={`${portfolioData.person.name} portrait`}
-                    className="relative z-10 h-full w-full object-cover object-[50%_44%] mix-blend-multiply"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-20 shadow-[inset_0_0_42px_rgba(23,16,12,0.18)]"
-                  />
-                </div>
-
-                <div className="mt-4 flex items-center justify-between px-1">
-                  <span className="font-mono text-xs font-semibold text-[var(--ink-primary)]">
-                    Koilada Ganesh
-                  </span>
-                  <span className="rounded-full bg-[#F8DF7B] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#171717]">
-                    AI &amp; ML Enthusiast
-                  </span>
-                </div>
-              </TiltCard>
-            </motion.div>
-          </motion.div>
+          <HangingIdCard
+            ready={ready}
+            reducedMotion={performance.prefersReducedMotion}
+            theme={theme}
+          />
         </div>
       </div>
 

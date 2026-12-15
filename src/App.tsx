@@ -177,7 +177,12 @@ export function App() {
         <ContactSection performance={performance} />
       </main>
 
-      <Footer onBackToTop={() => handleNavigate('hero')} />
+      <Footer
+        theme={theme}
+        reducedMotion={performance.prefersReducedMotion}
+        onNavigate={handleNavigate}
+        onBackToTop={() => handleNavigate('hero')}
+      />
     </div>
   );
 }

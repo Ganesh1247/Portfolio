@@ -215,6 +215,10 @@ export const portfolioData = {
   ] as ProjectItem[],
 
   contactForm: {
+    siteUrl: 'https://portfolio-three-wheat-xzjg709he2.vercel.app/',
+    /** Optional Web3Forms access key (from web3forms.com) for instant zero-activation inbox delivery */
+    web3formsAccessKey: '',
+    /** Optional Formspree endpoint (e.g. 'https://formspree.io/f/your_form_id') */
     formspreeEndpoint: '',
   },
 };

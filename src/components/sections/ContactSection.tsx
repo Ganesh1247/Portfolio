@@ -1,6 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Code2, Github, Linkedin, Mail, Phone, Send } from 'lucide-react';
+import {
+  CheckCircle2,
+  Code2,
+  ExternalLink,
+  Github,
+  Linkedin,
+  Mail,
+  Phone,
+  Send,
+} from 'lucide-react';
 import { portfolioData, type SocialLink } from '../../data/portfolio';
 import type { PerformanceProfile } from '../../hooks/usePerformanceMode';
 import { DecodeText } from '../ui/DecodeText';
@@ -19,12 +28,21 @@ function SocialIcon({ id }: { id: SocialLink['id'] }) {
   }
 }
 
+function buildGmailComposeUrl(senderName: string, senderEmail: string, bodyText: string): string {
+  const subject = `Portfolio Inquiry from ${senderName}`;
+  const fullBody = `Hi Koilada Ganesh,\n\n${bodyText}\n\n---\nFrom: ${senderName} (${senderEmail})\nSent via: ${portfolioData.contactForm.siteUrl}`;
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    portfolioData.person.email
+  )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(fullBody)}`;
+}
+
 export function ContactSection({ performance }: { performance: PerformanceProfile }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<{ name?: string; email?: string; message?: string }>({});
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [fallbackGmailUrl, setFallbackGmailUrl] = useState<string | null>(null);
   const [dodgeOffset, setDodgeOffset] = useState({ x: 0, y: 0 });
   const [dodgeHint, setDodgeHint] = useState(false);
 
@@ -67,18 +85,104 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
     if (!validate()) return;
 
     setStatus('submitting');
-    const endpoint = portfolioData.contactForm.formspreeEndpoint;
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    const trimmedMessage = message.trim();
+    setFallbackGmailUrl(buildGmailComposeUrl(trimmedName, trimmedEmail, trimmedMessage));
+
+    const { web3formsAccessKey, formspreeEndpoint, siteUrl } = portfolioData.contactForm;
 
     try {
-      if (endpoint) {
-        const res = await fetch(endpoint, {
+      // 1. Web3Forms (if configured)
+      if (web3formsAccessKey) {
+        const res = await fetch('https://api.web3forms.com/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ name, email, message }),
+          body: JSON.stringify({
+            access_key: web3formsAccessKey,
+            name: trimmedName,
+            email: trimmedEmail,
+            message: trimmedMessage,
+            subject: `Portfolio Inquiry from ${trimmedName}`,
+            from_name: trimmedName,
+          }),
         });
-        if (!res.ok) throw new Error('Form submission failed');
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        const data = (await res.json().catch(() => ({}))) as { success?: boolean };
+        if (!res.ok || !data.success) throw new Error('Web3Forms failed');
+        setStatus('success');
+        setName('');
+        setEmail('');
+        setMessage('');
+        return;
+      }
+
+      // 2. Formspree (if configured)
+      if (formspreeEndpoint) {
+        const res = await fetch(formspreeEndpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            name: trimmedName,
+            email: trimmedEmail,
+            message: trimmedMessage,
+            _replyto: trimmedEmail,
+          }),
+        });
+        if (!res.ok) throw new Error('Formspree failed');
+        setStatus('success');
+        setName('');
+        setEmail('');
+        setMessage('');
+        return;
+      }
+
+      // 3. Vercel Serverless /api/contact (if RESEND_API_KEY env var is configured on Vercel)
+      const apiRes = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          message: trimmedMessage,
+        }),
+      }).catch(() => null);
+
+      const apiData = apiRes
+        ? ((await apiRes.json().catch(() => ({}))) as { ok?: boolean })
+        : null;
+
+      if (apiRes && apiRes.ok && apiData?.ok) {
+        setStatus('success');
+        setName('');
+        setEmail('');
+        setMessage('');
+        return;
+      }
+
+      // 4. FormSubmit direct AJAX endpoint referencing the deployed siteUrl (never localhost)
+      const fsRes = await fetch(`https://formsubmit.co/ajax/${portfolioData.person.email}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          message: trimmedMessage,
+          _subject: `Portfolio Inquiry from ${trimmedName}`,
+          _replyto: trimmedEmail,
+          _url: siteUrl,
+          _template: 'table',
+        }),
+      });
+
+      const fsData = (await fsRes.json().catch(() => ({}))) as {
+        success?: string | boolean;
+      };
+
+      if (!fsRes.ok || fsData.success === 'false' || fsData.success === false) {
+        throw new Error('Delivery requires setup or activation');
       }
 
       setStatus('success');
@@ -194,16 +298,14 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
                 <h3 className="font-display text-2xl font-bold text-[var(--ink-primary)]">
                   Thanks for reaching out.
                 </h3>
-                <p className="mt-2 max-w-md text-sm text-[var(--ink-secondary)]">
-                  Your message has been received. You can also connect directly via{' '}
-                  <a
-                    href={`mailto:${portfolioData.person.email}`}
-                    className="font-medium text-[var(--ink-primary)] underline"
-                  >
+                <p className="mt-2 max-w-lg text-sm leading-relaxed text-[var(--ink-secondary)]">
+                  Your message has been delivered directly to{' '}
+                  <span className="font-medium text-[var(--ink-primary)]">
                     {portfolioData.person.email}
-                  </a>
-                  .
+                  </span>
+                  . I&apos;ll get back to you shortly.
                 </p>
+
                 <button
                   type="button"
                   onClick={() => setStatus('idle')}
@@ -276,13 +378,23 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
                 </div>
 
                 {status === 'error' && (
-                  <p className="text-xs text-rose-500">
-                    Could not reach the form endpoint. Please email{' '}
-                    <a href={`mailto:${portfolioData.person.email}`} className="underline">
-                      {portfolioData.person.email}
-                    </a>{' '}
-                    directly.
-                  </p>
+                  <div className="space-y-2 border-l-2 border-rose-500 pl-3 text-xs text-[var(--ink-secondary)]">
+                    <p className="font-medium text-rose-500">
+                      Direct mail relay needs Web3Forms/Formspree key configured in{' '}
+                      <code>src/data/portfolio.ts</code>.
+                    </p>
+                    {fallbackGmailUrl && (
+                      <a
+                        href={fallbackGmailUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-mono font-semibold text-[var(--ink-primary)] underline underline-offset-4"
+                      >
+                        <span>Send instantly via Gmail Web</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
                 )}
 
                 <div className="relative flex flex-wrap items-center justify-between gap-4 pt-3">

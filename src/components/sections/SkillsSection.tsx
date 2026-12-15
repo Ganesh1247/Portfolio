@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { RotateCcw, Sparkles } from 'lucide-react';
-import { portfolioData } from '../../data/portfolio';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { motion, useScroll, useTransform } from 'framer-motion';
+import { Sparkles } from 'lucide-react';
+import { portfolioData, type SkillCategory } from '../../data/portfolio';
 import type { PerformanceProfile } from '../../hooks/usePerformanceMode';
 import type { PortfolioTheme } from '../../hooks/useTheme';
 import { DecodeText } from '../ui/DecodeText';
@@ -20,32 +20,129 @@ const SKILL_TABS = [
   { id: 'deployment-tools', label: 'APIs & Web' },
 ];
 
+const TARGET_ACCENTS_LIGHT = ['#0284C7', '#D97706', '#DB2777', '#059669'];
+const TARGET_ACCENTS_BLACK = ['#38BDF8', '#FBBF24', '#F472B6', '#34D399'];
 const HIGHLIGHT_LIGHT = ['#DCEEFF', '#FEF3C7', '#FCE2ED', '#DDF6E8'];
 const HIGHLIGHT_BLACK = ['#1E3A5F', '#4A3912', '#522238', '#173E2B'];
 
-function AnimatedPercent({ value, reducedMotion }: { value: number; reducedMotion: boolean }) {
-  const [count, setCount] = useState(reducedMotion ? value : 0);
+/**
+ * Scroll-linked alternating skill row:
+ * - Scrolling down brings even rows in from LEFT and odd rows in from RIGHT.
+ * - Continuing to scroll down past the row slides them smoothly back out to LEFT/RIGHT.
+ * - Scrolling back up reverses seamlessly.
+ */
+function BidirectionalSkillRow({
+  cat,
+  catIdx,
+  accent,
+  highlight,
+  hoveredSkill,
+  setHoveredSkill,
+  reducedMotion,
+}: {
+  cat: SkillCategory;
+  catIdx: number;
+  accent: string;
+  highlight: string;
+  hoveredSkill: string | null;
+  setHoveredSkill: (val: string | null) => void;
+  reducedMotion: boolean;
+}) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const fromLeft = catIdx % 2 === 0;
+  const edgeOffset = fromLeft ? -130 : 130;
 
-  useEffect(() => {
-    if (reducedMotion) {
-      setCount(value);
-      return;
-    }
-    let start = 0;
-    const step = Math.max(1, Math.ceil(value / 24));
-    const timer = window.setInterval(() => {
-      start += step;
-      if (start >= value) {
-        setCount(value);
-        window.clearInterval(timer);
-      } else {
-        setCount(start);
-      }
-    }, 24);
-    return () => window.clearInterval(timer);
-  }, [value, reducedMotion]);
+  const { scrollYProgress } = useScroll({
+    target: rowRef,
+    offset: ['start 96%', 'end 4%'],
+  });
 
-  return <span className="font-mono text-xs tabular-nums text-[var(--ink-muted)]">{count}%</span>;
+  const x = useTransform(scrollYProgress, [0, 0.16, 0.84, 1], [edgeOffset, 0, 0, edgeOffset]);
+  const opacity = useTransform(scrollYProgress, [0, 0.14, 0.86, 1], [0, 1, 1, 0]);
+  const scale = useTransform(scrollYProgress, [0, 0.16, 0.84, 1], [0.95, 1, 1, 0.95]);
+  const barWidth = useTransform(
+    scrollYProgress,
+    [0, 0.18, 0.82, 1],
+    ['0%', `${cat.proficiency}%`, `${cat.proficiency}%`, '0%']
+  );
+
+  return (
+    <div ref={rowRef} className="overflow-x-clip py-6">
+      <motion.div
+        style={
+          reducedMotion
+            ? undefined
+            : {
+                x,
+                opacity,
+                scale,
+                willChange: 'transform, opacity',
+              }
+        }
+        className="grid items-center gap-6 md:grid-cols-12"
+      >
+        {/* Left: Category + Scroll-driven Progress Bar */}
+        <div className="space-y-2.5 md:col-span-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="font-display text-lg font-bold text-[var(--ink-primary)]">
+              {cat.title}
+            </h3>
+            <span className="font-mono text-xs font-bold tabular-nums" style={{ color: accent }}>
+              {cat.proficiency}%
+            </span>
+          </div>
+
+          <div className="relative h-[3px] w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
+            <motion.div
+              style={{
+                width: reducedMotion ? `${cat.proficiency}%` : barWidth,
+                backgroundColor: accent,
+              }}
+              className="h-full rounded-full"
+            />
+          </div>
+        </div>
+
+        {/* Right: Skill Pills */}
+        <div className="flex flex-wrap gap-x-3 gap-y-2.5 md:col-span-8">
+          {cat.skills.map((skill) => {
+            const isHovered = hoveredSkill === `${cat.id}-${skill}`;
+            return (
+              <motion.span
+                key={skill}
+                whileHover={reducedMotion ? undefined : { y: -2, scale: 1.05 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 20 }}
+                onMouseEnter={() => setHoveredSkill(`${cat.id}-${skill}`)}
+                onMouseLeave={() => setHoveredSkill(null)}
+                className="relative inline-flex cursor-default items-center gap-1.5 px-2.5 py-1 font-mono text-xs font-medium text-[var(--ink-primary)] sm:text-[13px]"
+              >
+                <motion.span
+                  aria-hidden="true"
+                  initial={false}
+                  animate={{
+                    scaleX: isHovered ? 1 : 0,
+                    opacity: isHovered ? 1 : 0,
+                  }}
+                  transition={{ duration: 0.18 }}
+                  style={{ backgroundColor: highlight }}
+                  className="absolute inset-0 -z-10 origin-left rounded-md"
+                />
+                <span
+                  className="h-1.5 w-1.5 shrink-0 rounded-full transition-transform duration-150"
+                  style={{
+                    backgroundColor: accent,
+                    transform: isHovered ? 'scale(1.35)' : 'scale(1)',
+                  }}
+                  aria-hidden="true"
+                />
+                <span>{skill}</span>
+              </motion.span>
+            );
+          })}
+        </div>
+      </motion.div>
+    </div>
+  );
 }
 
 export function SkillsSection({
@@ -56,7 +153,6 @@ export function SkillsSection({
   theme: PortfolioTheme;
 }) {
   const [activeTab, setActiveTab] = useState('all');
-  const [dropEpoch, setDropEpoch] = useState(0);
   const [hoveredSkill, setHoveredSkill] = useState<string | null>(null);
   const [sectionHovered, setSectionHovered] = useState(false);
 
@@ -65,11 +161,7 @@ export function SkillsSection({
       ? portfolioData.skillCategories
       : portfolioData.skillCategories.filter((c) => c.id === activeTab);
 
-  const handleTabSelect = (tabId: string) => {
-    setActiveTab(tabId);
-    setDropEpoch((prev) => prev + 1);
-  };
-
+  const accents = theme === 'black' ? TARGET_ACCENTS_BLACK : TARGET_ACCENTS_LIGHT;
   const highlights = theme === 'black' ? HIGHLIGHT_BLACK : HIGHLIGHT_LIGHT;
   const marqueeItems = [...portfolioData.marqueeLogos, ...portfolioData.marqueeLogos];
 
@@ -97,11 +189,11 @@ export function SkillsSection({
               <DecodeText text="ML, Quantum & Full-Stack" disabled={performance.prefersReducedMotion} />
             </h2>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
-              Point at the closed 3D skill ball to split every tile apart, or filter capabilities
-              below to trigger kinetic drops.
+              Scroll to glide each capability set in from opposite sides, or point at the closed 3D
+              skill ball to split every tile apart.
             </p>
 
-            {/* Interactive Tab Filter + Replay Drop button */}
+            {/* Interactive Tab Filter */}
             <div className="mt-7 flex flex-wrap items-center gap-2" role="tablist" aria-label="Skill categories">
               {SKILL_TABS.map((tab) => {
                 const isSelected = activeTab === tab.id;
@@ -111,7 +203,7 @@ export function SkillsSection({
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
-                    onClick={() => handleTabSelect(tab.id)}
+                    onClick={() => setActiveTab(tab.id)}
                     className={`relative rounded-full px-3.5 py-1.5 font-mono text-xs transition-colors ${
                       isSelected
                         ? 'text-[var(--bg-paper)]'
@@ -129,20 +221,10 @@ export function SkillsSection({
                   </button>
                 );
               })}
-
-              <button
-                type="button"
-                onClick={() => setDropEpoch((prev) => prev + 1)}
-                aria-label="Replay falling skills animation"
-                className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 font-mono text-[11px] text-[var(--ink-muted)] transition hover:text-[var(--ink-primary)]"
-              >
-                <RotateCcw className="h-3 w-3" />
-                <span>Drop</span>
-              </button>
             </div>
           </motion.div>
 
-          {/* Closed 3D Ball with Split-Apart Square Skill Tiles on Hover */}
+          {/* Closed 3D Ball with Split-Apart Square Skill Tiles */}
           <motion.div
             initial={{ opacity: 0, scale: 0.92 }}
             whileInView={{ opacity: 1, scale: 1 }}
@@ -167,100 +249,20 @@ export function SkillsSection({
           </motion.div>
         </div>
 
-        {/* High-End Kinetic Falling Skill Strings + Sweeping Ink Gauges */}
+        {/* Scroll-Scrubbed Alternating Side-Entry / Exit Skill Matrix */}
         <div className="mt-12 divide-y divide-[var(--border-hairline)] overflow-x-clip border-t border-[var(--border-hairline)]">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={`${activeTab}-${dropEpoch}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="divide-y divide-[var(--border-hairline)]"
-            >
-              {visibleCategories.map((cat, catIdx) => {
-                const highlight = highlights[catIdx % highlights.length];
-                return (
-                  <motion.div
-                    key={cat.id}
-                    initial={{ opacity: 0, x: -12 }}
-                    whileInView={{ opacity: 1, x: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.45, delay: catIdx * 0.05 }}
-                    className="grid items-center gap-5 py-6 md:grid-cols-12"
-                  >
-                    <div className="md:col-span-4">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="font-display text-lg font-bold text-[var(--ink-primary)]">
-                          {cat.title}
-                        </h3>
-                        <AnimatedPercent
-                          value={cat.proficiency}
-                          reducedMotion={performance.prefersReducedMotion}
-                        />
-                      </div>
-                      <div className="mt-2 h-[2px] w-full overflow-hidden bg-[var(--border-hairline)]">
-                        <motion.div
-                          initial={{ scaleX: 0 }}
-                          whileInView={{ scaleX: cat.proficiency / 100 }}
-                          viewport={{ once: true }}
-                          transition={{ duration: 0.9, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-                          className="h-full origin-left bg-[var(--ink-primary)]"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-x-4 gap-y-2.5 md:col-span-8">
-                      {cat.skills.map((skill, skillIdx) => {
-                        const isHovered = hoveredSkill === `${cat.id}-${skill}`;
-                        const tilt = ((skillIdx % 5) - 2) * 5;
-                        return (
-                          <motion.span
-                            key={skill}
-                            initial={
-                              performance.prefersReducedMotion
-                                ? { opacity: 1 }
-                                : { y: -82 - (skillIdx % 3) * 28, opacity: 0, rotate: tilt, scale: 0.9 }
-                            }
-                            whileInView={{ y: 0, opacity: 1, rotate: 0, scale: 1 }}
-                            viewport={{ once: true, amount: 0.2 }}
-                            whileHover={
-                              performance.prefersReducedMotion
-                                ? undefined
-                                : { y: -3, scale: 1.07 }
-                            }
-                            transition={{
-                              type: 'spring',
-                              stiffness: 240,
-                              damping: 14,
-                              mass: 0.82,
-                              delay: catIdx * 0.05 + skillIdx * 0.05,
-                            }}
-                            onMouseEnter={() => setHoveredSkill(`${cat.id}-${skill}`)}
-                            onMouseLeave={() => setHoveredSkill(null)}
-                            className="relative inline-block cursor-default px-2.5 py-1 font-mono text-xs font-medium text-[var(--ink-primary)] sm:text-[13px]"
-                          >
-                            <motion.span
-                              aria-hidden="true"
-                              initial={false}
-                              animate={{
-                                scaleX: isHovered ? 1 : 0,
-                                opacity: isHovered ? 1 : 0,
-                              }}
-                              transition={{ duration: 0.18 }}
-                              style={{ backgroundColor: highlight }}
-                              className="absolute inset-0 -z-10 origin-left rounded-md"
-                            />
-                            {skill}
-                          </motion.span>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </motion.div>
-          </AnimatePresence>
+          {visibleCategories.map((cat, catIdx) => (
+            <BidirectionalSkillRow
+              key={cat.id}
+              cat={cat}
+              catIdx={catIdx}
+              accent={accents[catIdx % accents.length]}
+              highlight={highlights[catIdx % highlights.length]}
+              hoveredSkill={hoveredSkill}
+              setHoveredSkill={setHoveredSkill}
+              reducedMotion={performance.prefersReducedMotion}
+            />
+          ))}
         </div>
 
         {/* Single Clean Tech Marquee Ticker */}
