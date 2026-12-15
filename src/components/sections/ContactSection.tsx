@@ -28,12 +28,17 @@ function SocialIcon({ id }: { id: SocialLink['id'] }) {
   }
 }
 
-function buildGmailComposeUrl(senderName: string, senderEmail: string, bodyText: string): string {
+function buildFallbackLinks(senderName: string, senderEmail: string, bodyText: string) {
   const subject = `Portfolio Inquiry from ${senderName}`;
   const fullBody = `Hi Koilada Ganesh,\n\n${bodyText}\n\n---\nFrom: ${senderName} (${senderEmail})\nSent via: ${portfolioData.contactForm.siteUrl}`;
-  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
-    portfolioData.person.email
-  )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(fullBody)}`;
+  const encodedSub = encodeURIComponent(subject);
+  const encodedBody = encodeURIComponent(fullBody);
+  return {
+    gmailUrl: `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      portfolioData.person.email
+    )}&su=${encodedSub}&body=${encodedBody}`,
+    mailtoUrl: `mailto:${portfolioData.person.email}?subject=${encodedSub}&body=${encodedBody}`,
+  };
 }
 
 export function ContactSection({ performance }: { performance: PerformanceProfile }) {
@@ -42,7 +47,10 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
   const [message, setMessage] = useState('');
   const [errors, setErrors] = useState<{ name?: string; email?: string; message?: string }>({});
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
-  const [fallbackGmailUrl, setFallbackGmailUrl] = useState<string | null>(null);
+  const [fallbackLinks, setFallbackLinks] = useState<{
+    gmailUrl: string;
+    mailtoUrl: string;
+  } | null>(null);
   const [dodgeOffset, setDodgeOffset] = useState({ x: 0, y: 0 });
   const [dodgeHint, setDodgeHint] = useState(false);
 
@@ -88,7 +96,7 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     const trimmedMessage = message.trim();
-    setFallbackGmailUrl(buildGmailComposeUrl(trimmedName, trimmedEmail, trimmedMessage));
+    setFallbackLinks(buildFallbackLinks(trimmedName, trimmedEmail, trimmedMessage));
 
     const { web3formsAccessKey, formspreeEndpoint, siteUrl } = portfolioData.contactForm;
 
@@ -378,21 +386,29 @@ export function ContactSection({ performance }: { performance: PerformanceProfil
                 </div>
 
                 {status === 'error' && (
-                  <div className="space-y-2 border-l-2 border-rose-500 pl-3 text-xs text-[var(--ink-secondary)]">
-                    <p className="font-medium text-rose-500">
-                      Direct mail relay needs Web3Forms/Formspree key configured in{' '}
-                      <code>src/data/portfolio.ts</code>.
+                  <div className="space-y-2 border-l-2 border-[var(--ink-primary)] pl-3 text-xs text-[var(--ink-secondary)]">
+                    <p className="font-medium text-[var(--ink-primary)]">
+                      Could not deliver automatically right now. Send directly via:
                     </p>
-                    {fallbackGmailUrl && (
-                      <a
-                        href={fallbackGmailUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 font-mono font-semibold text-[var(--ink-primary)] underline underline-offset-4"
-                      >
-                        <span>Send instantly via Gmail Web</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                    {fallbackLinks && (
+                      <div className="flex flex-wrap gap-4">
+                        <a
+                          href={fallbackLinks.gmailUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 font-mono font-semibold text-[var(--ink-primary)] underline underline-offset-4"
+                        >
+                          <span>Gmail Web</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                        <a
+                          href={fallbackLinks.mailtoUrl}
+                          className="inline-flex items-center gap-1.5 font-mono font-semibold text-[var(--ink-primary)] underline underline-offset-4"
+                        >
+                          <span>Mail App</span>
+                          <Mail className="h-3 w-3" />
+                        </a>
+                      </div>
                     )}
                   </div>
                 )}
