@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useInView } from 'framer-motion';
 import { ArrowUp, Code2, Download, Github, Linkedin, Mail, Phone } from 'lucide-react';
 import { portfolioData, type SocialLink } from '../../data/portfolio';
 import type { PortfolioTheme } from '../../hooks/useTheme';
@@ -26,131 +26,184 @@ function FooterSocialIcon({ id }: { id: SocialLink['id'] }) {
   }
 }
 
+const FINALE_ACCENTS_LIGHT = ['#0284C7', '#D97706', '#DB2777', '#059669'];
+const FINALE_ACCENTS_BLACK = ['#38BDF8', '#FBBF24', '#F472B6', '#34D399'];
+
 /**
- * Full-width all-caps wordmark in unique Syne display font with the interactive
- * spotlight + CAD vector anchor-box & coordinate triangulation effect from the reference video.
+ * Show-stopping Finale Wordmark below the Footer:
+ * - Sweeping horizon beam + masked staggered rise-in when scrolled into view
+ * - Continuous subtle metallic light sheen across KOILADA GANESH
+ * - Interactive magnetic wave + warm ambient glow + per-letter color pulse on cursor hover
  */
-function FooterVectorWordmark({
+function FooterFinaleWordmark({
   theme,
   reducedMotion,
 }: {
   theme: PortfolioTheme;
   reducedMotion: boolean;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [cursor, setCursor] = useState<{ x: number; y: number; active: boolean }>({
-    x: 280,
-    y: 52,
-    active: false,
-  });
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const letterRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const inView = useInView(wrapperRef, { once: true, amount: 0.2 });
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    setCursor({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-      active: true,
+  const [pointer, setPointer] = useState<{
+    x: number;
+    y: number;
+    localX: number;
+    localY: number;
+    active: boolean;
+  }>({ x: 0, y: 0, localX: 300, localY: 60, active: false });
+
+  const [letterEffects, setLetterEffects] = useState<
+    { y: number; scale: number; rotate: number; intensity: number }[]
+  >([]);
+
+  const letters = 'KOILADA GANESH'.split('');
+  const accents = theme === 'black' ? FINALE_ACCENTS_BLACK : FINALE_ACCENTS_LIGHT;
+
+  useEffect(() => {
+    if (!pointer.active || reducedMotion) {
+      setLetterEffects([]);
+      return;
+    }
+
+    const next = letters.map((_, idx) => {
+      const el = letterRefs.current[idx];
+      if (!el) return { y: 0, scale: 1, rotate: 0, intensity: 0 };
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = cx - pointer.x;
+      const dy = cy - pointer.y;
+      const dist = Math.hypot(dx, dy);
+      const radius = 175;
+      const force = Math.max(0, 1 - dist / radius);
+      const eased = force * force;
+      return {
+        y: -eased * 22,
+        scale: 1 + eased * 0.22,
+        rotate: (dx / radius) * eased * 12,
+        intensity: eased,
+      };
     });
-  };
 
-  const p1 = { x: cursor.x - 54, y: cursor.y - 44 };
-  const p2 = { x: cursor.x - 48, y: cursor.y + 42 };
-  const p3 = { x: cursor.x + 62, y: cursor.y + 8 };
-
-  const coord = (val: number) => Math.max(0, Math.round(val / 4));
-  const strokeColor = theme === 'black' ? 'rgba(255, 255, 255, 0.56)' : 'rgba(23, 23, 23, 0.54)';
-  const boxStroke = theme === 'black' ? 'rgba(255, 255, 255, 0.34)' : 'rgba(23, 23, 23, 0.34)';
-  const labelColor = theme === 'black' ? 'rgba(255, 255, 255, 0.78)' : 'rgba(23, 23, 23, 0.78)';
+    setLetterEffects(next);
+  }, [pointer, reducedMotion, letters.length]);
 
   return (
     <div
-      ref={containerRef}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={() => setCursor((prev) => ({ ...prev, active: false }))}
-      className="relative mt-6 select-none overflow-visible py-4 text-center"
+      ref={wrapperRef}
+      onPointerMove={(e) => {
+        if (!wrapperRef.current) return;
+        const rect = wrapperRef.current.getBoundingClientRect();
+        setPointer({
+          x: e.clientX,
+          y: e.clientY,
+          localX: e.clientX - rect.left,
+          localY: e.clientY - rect.top,
+          active: true,
+        });
+      }}
+      onPointerLeave={() => setPointer((prev) => ({ ...prev, active: false }))}
+      className="relative mt-8 cursor-default select-none overflow-hidden py-8 text-center"
     >
-      <div className="relative inline-block w-full overflow-visible">
-        <p
-          aria-label="KOILADA GANESH"
-          className="font-wordmark text-[clamp(2.15rem,7.8vw,6.4rem)] font-extrabold uppercase leading-[0.94] tracking-[-0.04em]"
+      {/* Dynamic cursor-following ambient aura behind wordmark */}
+      {!reducedMotion && (
+        <motion.div
+          aria-hidden="true"
+          animate={{ opacity: pointer.active ? 0.85 : 0 }}
+          transition={{ duration: 0.28 }}
           style={{
-            backgroundImage:
+            left: pointer.localX,
+            top: pointer.localY,
+            transform: 'translate(-50%, -50%)',
+            background:
               theme === 'black'
-                ? 'linear-gradient(180deg, #FFFFFF 14%, #9CA3AF 72%, #3F3F46 100%)'
-                : 'linear-gradient(180deg, #171717 14%, #52525B 74%, #A1A1AA 100%)',
-            WebkitBackgroundClip: 'text',
-            backgroundClip: 'text',
-            color: 'transparent',
+                ? 'radial-gradient(circle, rgba(56,189,248,0.28) 0%, rgba(251,191,36,0.18) 45%, transparent 72%)'
+                : 'radial-gradient(circle, rgba(253,230,138,0.68) 0%, rgba(246,184,208,0.36) 45%, transparent 72%)',
           }}
-        >
-          KOILADA GANESH
-        </p>
+          className="pointer-events-none absolute h-64 w-64 rounded-full blur-2xl"
+        />
+      )}
 
-        {/* Radial spotlight wireframe reveal on hover */}
-        {cursor.active && !reducedMotion && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              WebkitMaskImage: `radial-gradient(145px circle at ${cursor.x}px ${cursor.y}px, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.35) 58%, transparent 100%)`,
-              maskImage: `radial-gradient(145px circle at ${cursor.x}px ${cursor.y}px, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.35) 58%, transparent 100%)`,
-            }}
-          >
-            <p
-              className="font-wordmark text-[clamp(2.15rem,7.8vw,6.4rem)] font-extrabold uppercase leading-[0.94] tracking-[-0.04em]"
-              style={{
-                color: theme === 'black' ? '#0B0B0D' : '#FCFBF9',
-                WebkitTextStroke:
-                  theme === 'black'
-                    ? '1.4px rgba(255,255,255,0.75)'
-                    : '1.4px rgba(23,23,23,0.75)',
-              }}
-            >
-              KOILADA GANESH
-            </p>
-          </div>
-        )}
+      {/* Horizon sweep line */}
+      <motion.div
+        aria-hidden="true"
+        initial={{ scaleX: reducedMotion ? 1 : 0 }}
+        animate={inView || reducedMotion ? { scaleX: 1 } : undefined}
+        transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+        className="mx-auto mb-6 h-[1px] w-full origin-center bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent"
+      />
 
-        {/* Vector Anchor Boxes, Dashed Triangulation & Live Coordinates */}
+      {/* Monumental All-Caps Kinetic Wordmark */}
+      <div
+        aria-label="KOILADA GANESH"
+        className="relative flex flex-wrap items-center justify-center font-wordmark text-[clamp(2.1rem,7.6vw,6.2rem)] font-extrabold uppercase leading-[0.95] tracking-[-0.03em] text-[var(--ink-primary)]"
+      >
+        {letters.map((char, idx) => {
+          const isSpace = char === ' ';
+          const effect = letterEffects[idx];
+          const activeColor =
+            effect && effect.intensity > 0.22 ? accents[idx % accents.length] : undefined;
+
+          return (
+            <span key={`${char}-${idx}`} className="inline-block overflow-hidden py-2">
+              <motion.span
+                ref={(el) => {
+                  letterRefs.current[idx] = el;
+                }}
+                initial={reducedMotion ? { y: '0%', opacity: 1 } : { y: '115%', opacity: 0 }}
+                animate={
+                  inView || reducedMotion
+                    ? {
+                        y: effect ? effect.y : 0,
+                        opacity: 1,
+                        scale: effect ? effect.scale : 1,
+                        rotate: effect ? effect.rotate : 0,
+                      }
+                    : undefined
+                }
+                transition={
+                  effect
+                    ? { type: 'spring', stiffness: 360, damping: 18, mass: 0.55 }
+                    : {
+                        duration: 0.65,
+                        delay: idx * 0.038,
+                        ease: [0.22, 1, 0.36, 1],
+                      }
+                }
+                style={{
+                  color: activeColor,
+                  transition: 'color 0.18s ease',
+                }}
+                className={`inline-block ${isSpace ? 'w-[0.3em]' : ''}`}
+              >
+                {isSpace ? '\u00A0' : char}
+              </motion.span>
+            </span>
+          );
+        })}
+
+        {/* Subtle automatic light-sheen sweep every few seconds */}
         {!reducedMotion && (
-          <motion.svg
+          <motion.div
             aria-hidden="true"
-            initial={false}
-            animate={{ opacity: cursor.active ? 1 : 0 }}
-            transition={{ duration: 0.18 }}
-            className="pointer-events-none absolute -inset-6 h-[calc(100%+48px)] w-[calc(100%+48px)] overflow-visible"
-          >
-            <g transform="translate(24, 24)">
-              <polygon
-                points={`${p1.x},${p1.y} ${p2.x},${p2.y} ${p3.x},${p3.y}`}
-                fill="none"
-                stroke={strokeColor}
-                strokeWidth="1.2"
-                strokeDasharray="3.5 3.5"
-              />
-
-              <rect x={p1.x - 20} y={p1.y - 20} width="40" height="40" fill="none" stroke={boxStroke} strokeWidth="1" />
-              <circle cx={p1.x} cy={p1.y} r="2.3" fill={strokeColor} />
-              <text x={p1.x - 18} y={p1.y - 25} fill={labelColor} fontFamily="'JetBrains Mono', monospace" fontSize="10">
-                {coord(p1.x)}, {coord(p1.y)}
-              </text>
-
-              <rect x={p2.x - 18} y={p2.y - 18} width="36" height="36" fill="none" stroke={boxStroke} strokeWidth="1" />
-              <circle cx={p2.x} cy={p2.y} r="2.3" fill={strokeColor} />
-              <text x={p2.x - 16} y={p2.y + 30} fill={labelColor} fontFamily="'JetBrains Mono', monospace" fontSize="10">
-                {coord(p2.x)}, {coord(p2.y)}
-              </text>
-
-              <rect x={p3.x - 21} y={p3.y - 21} width="42" height="42" fill="none" stroke={boxStroke} strokeWidth="1" />
-              <circle cx={p3.x} cy={p3.y} r="2.3" fill={strokeColor} />
-              <text x={p3.x + 26} y={p3.y + 4} fill={labelColor} fontFamily="'JetBrains Mono', monospace" fontSize="10">
-                {coord(p3.x)}, {coord(p3.y)}
-              </text>
-            </g>
-          </motion.svg>
+            animate={{ x: ['-120%', '220%'] }}
+            transition={{ duration: 2.6, repeat: Infinity, repeatDelay: 3.4, ease: 'easeInOut' }}
+            className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-[var(--bg-paper)]/35 to-transparent"
+          />
         )}
       </div>
+
+      {/* Subtle animated coordinates / role strip under the wordmark */}
+      <motion.p
+        initial={{ opacity: 0, y: 8 }}
+        animate={inView || reducedMotion ? { opacity: 1, y: 0 } : undefined}
+        transition={{ duration: 0.6, delay: 0.5 }}
+        className="mt-3 font-mono text-[11px] uppercase tracking-[0.26em] text-[var(--ink-muted)]"
+      >
+        AI · Machine Learning · Data Science · Visakhapatnam
+      </motion.p>
     </div>
   );
 }
@@ -241,21 +294,19 @@ export function Footer({ theme, reducedMotion, onNavigate, onBackToTop }: Footer
               </a>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-              <div className="flex flex-wrap gap-4">
-                {portfolioData.socials.map((social) => (
-                  <a
-                    key={social.id}
-                    href={social.href}
-                    target={social.id === 'email' ? undefined : '_blank'}
-                    rel={social.id === 'email' ? undefined : 'noopener noreferrer'}
-                    className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition hover:decoration-[var(--ink-primary)]"
-                  >
-                    <FooterSocialIcon id={social.id} />
-                    <span>{social.label}</span>
-                  </a>
-                ))}
-              </div>
+            <div className="flex flex-wrap gap-4 pt-2">
+              {portfolioData.socials.map((social) => (
+                <a
+                  key={social.id}
+                  href={social.href}
+                  target={social.id === 'email' ? undefined : '_blank'}
+                  rel={social.id === 'email' ? undefined : 'noopener noreferrer'}
+                  className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--ink-primary)] underline decoration-[var(--border-strong)] underline-offset-4 transition hover:decoration-[var(--ink-primary)]"
+                >
+                  <FooterSocialIcon id={social.id} />
+                  <span>{social.label}</span>
+                </a>
+              ))}
             </div>
           </div>
         </div>
@@ -273,8 +324,8 @@ export function Footer({ theme, reducedMotion, onNavigate, onBackToTop }: Footer
           </button>
         </div>
 
-        {/* Monumental All-Caps Animated Vector Wordmark below Footer */}
-        <FooterVectorWordmark theme={theme} reducedMotion={reducedMotion} />
+        {/* Finale Animated Wordmark below Footer */}
+        <FooterFinaleWordmark theme={theme} reducedMotion={reducedMotion} />
       </div>
     </footer>
   );

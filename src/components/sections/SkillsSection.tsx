@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import { portfolioData, type SkillCategory } from '../../data/portfolio';
 import type { PerformanceProfile } from '../../hooks/usePerformanceMode';
@@ -26,10 +26,10 @@ const HIGHLIGHT_LIGHT = ['#DCEEFF', '#FEF3C7', '#FCE2ED', '#DDF6E8'];
 const HIGHLIGHT_BLACK = ['#1E3A5F', '#4A3912', '#522238', '#173E2B'];
 
 /**
- * Scroll-linked alternating skill row:
- * - Scrolling down brings even rows in from LEFT and odd rows in from RIGHT.
- * - Continuing to scroll down past the row slides them smoothly back out to LEFT/RIGHT.
- * - Scrolling back up reverses seamlessly.
+ * Slow, weighted scroll-linked alternating skill row:
+ * - Low-stiffness spring smoothing makes the side-to-side glide slow and unmistakably visible.
+ * - Even rows enter slowly from LEFT (-280px) and exit back LEFT as you scroll past.
+ * - Odd rows enter slowly from RIGHT (+280px) and exit back RIGHT as you scroll past.
  */
 function BidirectionalSkillRow({
   cat,
@@ -50,24 +50,30 @@ function BidirectionalSkillRow({
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const fromLeft = catIdx % 2 === 0;
-  const edgeOffset = fromLeft ? -130 : 130;
+  const edgeOffset = fromLeft ? -280 : 280;
+  const tiltOffset = fromLeft ? -2.5 : 2.5;
 
   const { scrollYProgress } = useScroll({
     target: rowRef,
-    offset: ['start 96%', 'end 4%'],
+    offset: ['start 98%', 'end 2%'],
   });
 
-  const x = useTransform(scrollYProgress, [0, 0.16, 0.84, 1], [edgeOffset, 0, 0, edgeOffset]);
-  const opacity = useTransform(scrollYProgress, [0, 0.14, 0.86, 1], [0, 1, 1, 0]);
-  const scale = useTransform(scrollYProgress, [0, 0.16, 0.84, 1], [0.95, 1, 1, 0.95]);
-  const barWidth = useTransform(
-    scrollYProgress,
-    [0, 0.18, 0.82, 1],
-    ['0%', `${cat.proficiency}%`, `${cat.proficiency}%`, '0%']
-  );
+  const rawX = useTransform(scrollYProgress, [0, 0.36, 0.64, 1], [edgeOffset, 0, 0, edgeOffset]);
+  const rawOpacity = useTransform(scrollYProgress, [0, 0.28, 0.72, 1], [0, 1, 1, 0]);
+  const rawScale = useTransform(scrollYProgress, [0, 0.36, 0.64, 1], [0.88, 1, 1, 0.88]);
+  const rawRotate = useTransform(scrollYProgress, [0, 0.36, 0.64, 1], [tiltOffset, 0, 0, tiltOffset]);
+  const rawBar = useTransform(scrollYProgress, [0.05, 0.38, 0.64, 0.95], [0, cat.proficiency, cat.proficiency, 0]);
+
+  // Low-stiffness spring inertia slows the glide so users clearly watch each row travel
+  const x = useSpring(rawX, { stiffness: 55, damping: 16, mass: 1.2 });
+  const opacity = useSpring(rawOpacity, { stiffness: 70, damping: 18 });
+  const scale = useSpring(rawScale, { stiffness: 65, damping: 18 });
+  const rotate = useSpring(rawRotate, { stiffness: 60, damping: 18 });
+  const smoothBar = useSpring(rawBar, { stiffness: 55, damping: 16 });
+  const barWidth = useTransform(smoothBar, (v) => `${Math.max(0, Math.min(100, v))}%`);
 
   return (
-    <div ref={rowRef} className="overflow-x-clip py-6">
+    <div ref={rowRef} className="overflow-x-clip py-7">
       <motion.div
         style={
           reducedMotion
@@ -76,12 +82,13 @@ function BidirectionalSkillRow({
                 x,
                 opacity,
                 scale,
+                rotate,
                 willChange: 'transform, opacity',
               }
         }
         className="grid items-center gap-6 md:grid-cols-12"
       >
-        {/* Left: Category + Scroll-driven Progress Bar */}
+        {/* Left: Category + Slow Scroll-driven Progress Bar */}
         <div className="space-y-2.5 md:col-span-4">
           <div className="flex items-baseline justify-between gap-2">
             <h3 className="font-display text-lg font-bold text-[var(--ink-primary)]">
@@ -189,8 +196,8 @@ export function SkillsSection({
               <DecodeText text="ML, Quantum & Full-Stack" disabled={performance.prefersReducedMotion} />
             </h2>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-[var(--ink-secondary)]">
-              Scroll to glide each capability set in from opposite sides, or point at the closed 3D
-              skill ball to split every tile apart.
+              Scroll slowly to glide each capability set in from opposite sides, or point at the
+              closed 3D skill ball to split every tile apart.
             </p>
 
             {/* Interactive Tab Filter */}
@@ -249,7 +256,7 @@ export function SkillsSection({
           </motion.div>
         </div>
 
-        {/* Scroll-Scrubbed Alternating Side-Entry / Exit Skill Matrix */}
+        {/* Slow Weighted Scroll-Scrubbed Alternating Side-Entry / Exit Skill Matrix */}
         <div className="mt-12 divide-y divide-[var(--border-hairline)] overflow-x-clip border-t border-[var(--border-hairline)]">
           {visibleCategories.map((cat, catIdx) => (
             <BidirectionalSkillRow
