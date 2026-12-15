@@ -135,10 +135,10 @@ function FooterFinaleWordmark({
         className="mx-auto mb-6 h-[1px] w-full origin-center bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent"
       />
 
-      {/* Monumental All-Caps Kinetic Wordmark */}
+      {/* Monumental All-Caps Kinetic Wordmark (strictly single-line across all screen sizes) */}
       <div
         aria-label="KOILADA GANESH"
-        className="relative flex flex-wrap items-center justify-center font-wordmark text-[clamp(2.1rem,7.6vw,6.2rem)] font-extrabold uppercase leading-[0.95] tracking-[-0.03em] text-[var(--ink-primary)]"
+        className="relative flex w-full flex-nowrap items-center justify-center whitespace-nowrap font-wordmark text-[clamp(1.15rem,5.4vw,4.6rem)] font-extrabold uppercase leading-[0.95] tracking-[-0.03em] text-[var(--ink-primary)]"
       >
         {letters.map((char, idx) => {
           const isSpace = char === ' ';
@@ -147,7 +147,7 @@ function FooterFinaleWordmark({
             effect && effect.intensity > 0.22 ? accents[idx % accents.length] : undefined;
 
           return (
-            <span key={`${char}-${idx}`} className="inline-block overflow-hidden py-2">
+            <span key={`${char}-${idx}`} className="inline-block shrink-0 overflow-hidden py-3">
               <motion.span
                 ref={(el) => {
                   letterRefs.current[idx] = el;
